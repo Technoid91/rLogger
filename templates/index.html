@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>rLogger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="header">
+  <span class="logo">rLogger</span>
+  <a href="/logout" class="logout">выйти</a>
+</div>
+
+<div class="stats" id="stats"></div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('devices')">Устройства</div>
+  <div class="tab" onclick="showTab('users')">Жильцы</div>
+  <div class="tab" onclick="showTab('packets')">Пакеты</div>
+  <div class="tab" onclick="showTab('settings')">Настройки</div>
+</div>
+
+<!-- Устройства -->
+<!-- Устройства -->
+<div id="devices" class="panel active">
+  <div class="toolbar">
+    <label>
+      <input type="checkbox" id="hide-my-devices" onchange="renderDevices()">
+      Скрыть мои устройства
+    </label>
+  </div>
+  <table id="devices-table">
+    <thead>
+      <tr>
+        <th></th>
+        <th>MAC</th>
+        <th>Vendor</th>
+        <th>Hostname</th>
+        <th>Тип</th>
+        <th>Последний раз</th>
+        <th>Моё</th>
+        <th>Комментарий</th>
+        <th>Жилец</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<!-- Жильцы -->
+<div id="users" class="panel">
+  <div class="form-row">
+    <input type="text" id="new-user-name" placeholder="Имя жильца"
+           onkeydown="if(event.key==='Enter') addUser()">
+    <button onclick="addUser()">+ Добавить</button>
+  </div>
+  <table id="users-table">
+    <thead>
+      <tr>
+        <th></th>
+        <th>Имя</th>
+        <th>Устройства</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<!-- Пакеты -->
+<div id="packets" class="panel">
+  <div class="packets-toolbar">
+    <button onclick="clearPackets()">Очистить</button>
+    <label>
+      <input type="checkbox" id="pause-stream" onchange="togglePause(this)">
+      Пауза
+    </label>
+    <label>
+      <input type="checkbox" id="hide-my-packets" onchange="toggleHideMyPackets(this)">
+      Скрыть мои устройства
+    </label>
+    <span id="packet-count" class="packet-count">0 пакетов</span>
+  </div>
+  <table id="packets-table">
+    <thead>
+      <tr>
+        <th>Время</th>
+        <th>Тип</th>
+        <th>MAC</th>
+        <th>Hostname</th>
+        <th>Сервис</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<!-- Настройки -->
+<div id="settings" class="panel">
+  <h2>Типы устройств</h2>
+  <div class="form-row">
+    <input type="text" id="new-type-name" placeholder="Название">
+    <input type="text" id="new-type-color" placeholder="цвет hex" maxlength="6">
+    <button onclick="addDeviceType()">+ Добавить</button>
+  </div>
+  <table id="types-table">
+    <thead>
+      <tr>
+        <th>Название</th>
+        <th>Цвет</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
