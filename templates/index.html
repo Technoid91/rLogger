@@ -23,9 +23,9 @@
 </div>
 
 <!-- Устройства -->
-<!-- Устройства -->
 <div id="devices" class="panel active">
   <div class="toolbar">
+    <button onclick="reloadDevices()">Обновить</button>
     <label>
       <input type="checkbox" id="hide-my-devices" onchange="renderDevices()">
       Скрыть мои устройства
@@ -36,6 +36,7 @@
       <tr>
         <th></th>
         <th>MAC</th>
+        <th>IP</th>
         <th>Vendor</th>
         <th>Hostname</th>
         <th>Тип</th>
@@ -46,7 +47,7 @@
       </tr>
     </thead>
     <tbody></tbody>
-  </table>
+</table>
 </div>
 
 <!-- Жильцы -->
@@ -88,7 +89,9 @@
       <tr>
         <th>Время</th>
         <th>Тип</th>
+        <th>IP</th>
         <th>MAC</th>
+        <th>Тип устройства</th>
         <th>Hostname</th>
         <th>Сервис</th>
       </tr>
@@ -115,6 +118,16 @@
     </thead>
     <tbody></tbody>
   </table>
+</div>
+
+<div id="modal" class="modal-overlay" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <span id="modal-title"></span>
+      <button onclick="closeModal()">✕</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
 </div>
 
 <script src="/static/app.js"></script>

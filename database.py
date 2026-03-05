@@ -32,6 +32,7 @@ def init_db():
 
             CREATE TABLE IF NOT EXISTS devices (
                 mac           TEXT PRIMARY KEY,
+                ip TEXT,
                 hostname      TEXT,
                 vendor        TEXT,
                 device_type   TEXT DEFAULT 'unknown',
@@ -70,6 +71,12 @@ def init_db():
 
             INSERT OR IGNORE INTO device_types (name, color) VALUES
                 ('unknown', '444444');
+                
+            CREATE TABLE IF NOT EXISTS device_services (
+                mac     TEXT REFERENCES devices(mac) ON DELETE CASCADE,
+                service TEXT,
+                PRIMARY KEY (mac, service)
+            );
 
             CREATE INDEX IF NOT EXISTS idx_sessions_mac      ON sessions(mac);
             CREATE INDEX IF NOT EXISTS idx_sessions_ended_at ON sessions(ended_at);
@@ -96,7 +103,7 @@ def is_randomized_mac(mac: str) -> bool:
         return False
 
 
-def upsert_device(conn, mac: str, hostname: str = None):
+def upsert_device(conn, mac: str, hostname: str = None, ip: str = None):
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     existing = conn.execute("SELECT * FROM devices WHERE mac = ?", (mac,)).fetchone()
 
@@ -104,15 +111,16 @@ def upsert_device(conn, mac: str, hostname: str = None):
         new_hostname = existing['hostname']
         if hostname and (not new_hostname or len(hostname) > len(new_hostname)):
             new_hostname = hostname
+        new_ip = ip or existing['ip']
         conn.execute(
-            "UPDATE devices SET hostname = ?, last_seen = ? WHERE mac = ?",
-            (new_hostname, now, mac)
+            "UPDATE devices SET hostname = ?, ip = ?, last_seen = ? WHERE mac = ?",
+            (new_hostname, new_ip, now, mac)
         )
     else:
         vendor = get_vendor(mac)
         conn.execute(
-            "INSERT INTO devices (mac, hostname, vendor, device_type, is_randomized, last_seen) VALUES (?, ?, ?, ?, ?, ?)",
-            (mac, hostname, vendor, 'unknown', is_randomized_mac(mac), now)
+            "INSERT INTO devices (mac, hostname, vendor, device_type, ip, is_randomized, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (mac, hostname, vendor, 'unknown', ip, is_randomized_mac(mac), now)
         )
 
 
@@ -157,3 +165,12 @@ def purge_old_packets():
     cutoff = (datetime.now() - timedelta(days=LOG_RETENTION_DAYS)).strftime('%Y-%m-%d %H:%M:%S')
     with get_db() as conn:
         conn.execute("DELETE FROM packets WHERE ts < ?", (cutoff,))
+
+
+def log_service(conn, mac: str, service: str):
+    if not service:
+        return
+    conn.execute(
+        "INSERT OR IGNORE INTO device_services (mac, service) VALUES (?, ?)",
+        (mac, service)
+    )

@@ -100,7 +100,7 @@ def api_devices():
     threshold = (datetime.now() - timedelta(minutes=ONLINE_THRESHOLD)).strftime('%Y-%m-%d %H:%M:%S')
     with get_db() as conn:
         rows = conn.execute("""
-            SELECT mac, hostname, vendor, device_type, is_randomized, last_seen, comment, my_device,
+            SELECT mac, hostname, ip, vendor, device_type, is_randomized, last_seen, comment, my_device,
                    CASE WHEN last_seen > ? THEN 1 ELSE 0 END as online
             FROM devices ORDER BY last_seen DESC
         """, (threshold,)).fetchall()
@@ -237,6 +237,16 @@ def update_device_type(name):
     with get_db() as conn:
         conn.execute("UPDATE device_types SET color = ? WHERE name = ?", (color, name))
     return jsonify({'ok': True})
+
+@app.route('/api/devices/<mac>/services')
+@login_required
+def device_services(mac):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT service FROM device_services WHERE mac = ? ORDER BY service",
+            (mac,)
+        ).fetchall()
+        return jsonify([r['service'] for r in rows])
 
 
 if __name__ == '__main__':

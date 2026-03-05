@@ -3,8 +3,8 @@ import logging
 import threading
 import time
 from threading import Lock
-from scapy.all import sniff, ARP, DHCP, DNS, UDP, Ether
-from database import get_db, init_db, upsert_device, update_session, log_packet, close_stale_sessions, purge_old_packets
+from scapy.all import sniff, ARP, DHCP, BOOTP, DNS, UDP, Ether
+from database import get_db, init_db, upsert_device, update_session, log_packet, close_stale_sessions, purge_old_packets, log_service
 
 INTERFACE = sys.argv[1] if len(sys.argv) > 1 else "eth0"
 
@@ -24,15 +24,17 @@ def set_push_packet(fn):
     _push_packet = fn
 
 
-def process_mac(mac: str, hostname: str = None, pkt_type: str = '', service: str = None):
+def process_mac(mac: str, hostname: str = None, ip: str = None, pkt_type: str = '', service: str = None):
     if not mac or mac in ('ff:ff:ff:ff:ff:ff', '00:00:00:00:00:00'):
         return
 
     with db_lock:
         with get_db() as conn:
-            upsert_device(conn, mac, hostname)
+            upsert_device(conn, mac, hostname, ip)
             update_session(conn, mac)
             log_packet(conn, mac, pkt_type, service)
+            if service:
+                log_service(conn, mac, service)
 
     if _push_packet:
         from datetime import datetime
@@ -42,24 +44,30 @@ def process_mac(mac: str, hostname: str = None, pkt_type: str = '', service: str
             'mac':      mac,
             'hostname': hostname or '',
             'service':  service or '',
+            'ip':       ip or '',
         })
 
 
 def handle_arp(pkt):
     arp = pkt[ARP]
     if arp.hwsrc and arp.hwsrc != '00:00:00:00:00:00':
-        process_mac(arp.hwsrc, pkt_type='ARP')
+        ip = arp.psrc if arp.psrc != '0.0.0.0' else None
+        process_mac(arp.hwsrc, ip=ip, pkt_type='ARP')
 
 
 def handle_dhcp(pkt):
     mac = pkt[Ether].src
     hostname = None
+    ip = None
     for opt in pkt[DHCP].options:
         if isinstance(opt, tuple) and opt[0] == 'hostname':
             hostname = opt[1].decode('utf-8', errors='ignore') if isinstance(opt[1], bytes) else str(opt[1])
-            break
+        if isinstance(opt, tuple) and opt[0] == 'requested_addr':
+            ip = str(opt[1])
+    if not ip and pkt[BOOTP].ciaddr != '0.0.0.0':
+        ip = pkt[BOOTP].ciaddr
     if mac and mac != 'ff:ff:ff:ff:ff:ff':
-        process_mac(mac, hostname=hostname, pkt_type='DHCP')
+        process_mac(mac, hostname=hostname, ip=ip, pkt_type='DHCP')
         if hostname:
             log.info("DHCP  %s  %s", mac, hostname)
 

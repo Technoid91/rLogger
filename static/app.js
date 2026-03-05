@@ -4,6 +4,7 @@ let deviceTypes = [];
 let paused = false;
 let hideMyPackets = false;
 let packetCount = 0;
+let packetLog = [];
 const MAX_PACKETS = 200;
 
 // ─── Загрузка данных ──────────────────────────────────────────────────
@@ -19,9 +20,19 @@ async function loadAll() {
   users = u;
   deviceTypes = t;
   renderStats(s);
-  renderDevices();
   renderUsers();
   renderDeviceTypes();
+  renderPackets();
+}
+
+async function reloadDevices() {
+  const [d, t] = await Promise.all([
+    fetch('/api/devices').then(r => r.json()),
+    fetch('/api/device_types').then(r => r.json()),
+  ]);
+  devices = d;
+  deviceTypes = t;
+  renderDevices();
 }
 
 // ─── Статистика ───────────────────────────────────────────────────────
@@ -52,7 +63,7 @@ function renderDevices() {
   const filtered = hideMyDevices ? devices.filter(d => !d.my_device) : devices;
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty">нет данных</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty">нет данных</td></tr>';
     return;
   }
 
@@ -65,7 +76,10 @@ function renderDevices() {
     ).join('');
     return `<tr>
       <td><span class="dot ${d.online ? 'online' : 'offline'}"></span></td>
-      <td class="cell-mac">${d.mac}${d.is_randomized ? '<span class="rand">~</span>' : ''}</td>
+      <td class="cell-mac" onclick="showServices('${d.mac}')" style="cursor:pointer">
+        ${d.mac}${d.is_randomized ? '<span class="rand">~</span>' : ''}
+      </td>
+      <td class="cell-ip">${d.ip || '<span class="cell-empty">—</span>'}</td>
       <td class="cell-vendor">${d.vendor || '<span class="cell-empty">—</span>'}</td>
       <td>${d.hostname || '<span class="cell-empty">—</span>'}</td>
       <td>
@@ -176,11 +190,11 @@ function initStream() {
   es.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.ping || paused) return;
-    if (hideMyPackets) {
-      const dev = devices.find(d => d.mac === data.mac);
-      if (dev && dev.my_device) return;
+    packetLog.unshift(data);
+    if (packetLog.length > MAX_PACKETS) {
+      packetLog = packetLog.slice(0, MAX_PACKETS);
     }
-    addPacketRow(data);
+    renderPackets();
   };
   es.onerror = () => {
     setTimeout(initStream, 3000);
@@ -188,28 +202,38 @@ function initStream() {
   };
 }
 
-function addPacketRow(p) {
+function renderPackets() {
   const tbody = document.querySelector('#packets-table tbody');
-  while (tbody.rows.length >= MAX_PACKETS) {
-    tbody.deleteRow(tbody.rows.length - 1);
-  }
-  const tr = document.createElement('tr');
-  tr.innerHTML = `
-    <td class="cell-time">${p.time}</td>
-    <td><span class="pkt-type-${p.type}">${p.type}</span></td>
-    <td class="cell-mac">${p.mac}</td>
-    <td>${p.hostname || '<span class="cell-empty">—</span>'}</td>
-    <td class="cell-service">${p.service || '<span class="cell-empty-dark">—</span>'}</td>
-  `;
-  tbody.insertBefore(tr, tbody.firstChild);
-  packetCount++;
+  const filtered = hideMyPackets
+    ? packetLog.filter(p => {
+        const dev = devices.find(d => d.mac === p.mac);
+        return !(dev && dev.my_device);
+      })
+    : packetLog;
+
+  tbody.innerHTML = filtered.map(p => {
+    const dev = devices.find(d => d.mac === p.mac);
+    const t = dev ? deviceTypes.find(t => t.name === dev.device_type) : null;
+    const color = t ? t.color : '444444';
+    const typeName = dev ? (dev.device_type || 'unknown') : '—';
+    return `<tr>
+      <td class="cell-time">${p.time}</td>
+      <td><span class="pkt-type-${p.type}">${p.type}</span></td>
+      <td class="cell-mac">${p.mac}</td>
+      <td class="cell-ip">${p.ip || '<span class="cell-empty">—</span>'}</td>
+      <td><span class="badge" style="background:#${color}22;color:#${color}">${typeName}</span></td>
+      <td>${p.hostname || '<span class="cell-empty">—</span>'}</td>
+      <td class="cell-service">${p.service || '<span class="cell-empty-dark">—</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  packetCount = filtered.length;
   document.getElementById('packet-count').textContent = packetCount + ' пакетов';
 }
 
 function clearPackets() {
-  document.querySelector('#packets-table tbody').innerHTML = '';
-  packetCount = 0;
-  document.getElementById('packet-count').textContent = '0 пакетов';
+  packetLog = [];
+  renderPackets();
 }
 
 function togglePause(checkbox) {
@@ -218,6 +242,7 @@ function togglePause(checkbox) {
 
 function toggleHideMyPackets(checkbox) {
   hideMyPackets = checkbox.checked;
+  renderPackets();
 }
 
 // ─── Табы ─────────────────────────────────────────────────────────────
@@ -265,11 +290,25 @@ async function updateDevice(mac, data) {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(data)
   });
-  await loadAll();
+  await reloadDevices();
+}
+
+async function showServices(mac) {
+  const services = await fetch(`/api/devices/${mac}/services`).then(r => r.json());
+  document.getElementById('modal-title').textContent = mac;
+  document.getElementById('modal-body').innerHTML = services.length
+    ? services.map(s => `<div class="service-item">${s}</div>`).join('')
+    : '<div class="service-item" style="color:#333">нет сервисов</div>';
+  document.getElementById('modal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('active');
 }
 
 // ─── Инициализация ────────────────────────────────────────────────────
 
 loadAll();
+reloadDevices();
 setInterval(loadAll, 30000);
 initStream();
